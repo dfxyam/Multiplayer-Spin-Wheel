@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multiplayer Spin Wheel</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="tailwind.config.js"></script>
+
+  <!-- Supabase JS Client v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Canvas Confetti CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+
+  <!-- Alpine.js v3 CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="bg-[#F4F3F8] text-[#242329] min-h-screen antialiased selection:bg-[#EDE9FE] selection:text-[#5B4478]">
+
+  <div x-data="spinWheelApp()" x-init="init()" x-cloak class="relative min-h-screen flex flex-col">
+
+    <!-- ================================================================ -->
+    <!-- TOAST NOTIFIKASI                                                  -->
+    <!-- ================================================================ -->
+    <div
+      x-show="toast.visible"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0 -translate-y-3"
+      x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100 translate-y-0"
+      x-transition:leave-end="opacity-0 -translate-y-3"
+      class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl shadow-lg text-sm font-medium flex items-center gap-2 max-w-[92vw]"
+      :class="toast.type === 'error' ? 'bg-[#FEE2E2] text-[#DC2626] border border-red-200' : 'bg-[#242329] text-white'"
+      role="status"
+      aria-live="polite"
+    >
+      <span x-show="toast.type !== 'error'" class="w-2 h-2 rounded-full bg-[#A7F3D0] shrink-0"></span>
+      <span x-show="toast.type === 'error'" class="w-2 h-2 rounded-full bg-[#DC2626] shrink-0"></span>
+      <span x-text="toast.message" class="truncate"></span>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- LOADING OVERLAY AWAL                                              -->
+    <!-- ================================================================ -->
+    <div x-show="view === 'loading'" class="flex-1 flex flex-col items-center justify-center p-6">
+      <div class="w-12 h-12 rounded-full border-4 border-[#EDE9FE] border-t-[#5B4478] animate-spin mb-4"></div>
+      <p class="text-sm font-medium text-[#6B7280]">Menyiapkan ruang undian...</p>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW: ROOM TIDAK DITEMUKAN                                        -->
+    <!-- ================================================================ -->
+    <div x-show="view === 'not_found'" class="flex-1 flex items-center justify-center p-5">
+      <div class="w-full max-w-md bg-white rounded-3xl p-8 shadow-sm border border-gray-100 text-center">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#EDE9FE] text-[#5B4478] flex items-center justify-center">
+          <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-extrabold text-[#5B4478] tracking-tight">Room Tidak Ditemukan</h1>
+        <p class="text-sm text-[#6B7280] mt-2 leading-relaxed">
+          Kode room <span class="font-bold text-[#242329]" x-text="roomId"></span> belum ada atau sudah tidak tersedia.
+          <span x-show="isLocalMode" class="block mt-2 text-xs text-purple-700 bg-[#EDE9FE]/70 rounded-xl px-3 py-2">
+            Anda sedang di <strong>Mode Simulasi Lokal</strong>. Pastikan tautan dibuka di browser yang sama agar dapat membaca data lokal.
+          </span>
+        </p>
+        <button
+          @click="goHome()"
+          class="mt-6 w-full h-14 bg-[#242329] hover:bg-black text-white font-semibold rounded-2xl shadow-lg active:scale-95 transition"
+        >
+          Kembali ke Beranda
+        </button>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW: FORM GABUNG PESERTA (MASUKKAN NAMA)                         -->
+    <!-- ================================================================ -->
+    <div x-show="view === 'join'" class="flex-1 flex items-center justify-center p-5">
+      <div class="w-full max-w-md bg-white rounded-3xl p-7 sm:p-8 shadow-sm border border-gray-100">
+        <div class="text-center mb-6">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDE9FE] text-[#5B4478] text-xs font-bold mb-3">
+            Kode Room: <span class="tracking-wider" x-text="roomId"></span>
+          </div>
+          <h1 class="text-2xl font-extrabold text-[#5B4478] tracking-tight break-words" x-text="roomTitle || 'UNDIAN BERHADIAH'"></h1>
+          <p class="text-sm text-[#6B7280] mt-1.5">
+            Masukkan nama Anda untuk bergabung. Host akan menunjuk satu peserta sebagai pemutar roda, sisanya menonton langsung.
+          </p>
+        </div>
+
+        <form @submit.prevent="submitJoinName()" class="space-y-4">
+          <div>
+            <label for="participant-name-input" class="block text-xs font-semibold text-[#242329] mb-1.5">
+              Nama Anda
+            </label>
+            <input
+              id="participant-name-input"
+              type="text"
+              x-model="joinNameInput"
+              maxlength="32"
+              required
+              autocomplete="name"
+              placeholder="Contoh: Budi"
+              class="w-full rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-3.5 text-sm font-semibold text-[#242329] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] focus:border-[#5B4478] transition"
+            />
+          </div>
+
+          <button
+            type="submit"
+            :disabled="!joinNameInput.trim()"
+            class="w-full h-14 bg-[#242329] hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed text-white text-base font-semibold rounded-2xl shadow-lg active:scale-95 transition"
+          >
+            Masuk ke Room
+          </button>
+        </form>
+
+        <button
+          @click="goHome()"
+          class="mt-4 w-full py-2 text-xs font-semibold text-[#6B7280] hover:text-[#5B4478] transition"
+        >
+          Kembali ke Beranda
+        </button>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW: BERANDA / BUAT ROOM BARU                                    -->
+    <!-- ================================================================ -->
+    <div x-show="view === 'home'" class="flex-1 flex flex-col">
+      <!-- Top Bar Minimalis -->
+      <header class="w-full max-w-5xl mx-auto px-5 pt-5 pb-2 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#BAE6FD] to-[#FBCFE8] flex items-center justify-center shadow-sm">
+            <div class="w-3.5 h-3.5 rounded-full bg-[#242329] flex items-center justify-center">
+              <div class="w-1.5 h-1.5 rounded-full bg-[#FBCFE8]"></div>
+            </div>
+          </div>
+          <span class="font-extrabold text-[#5B4478] tracking-tight text-base">SpinWheel</span>
+        </div>
+
+        <span
+          class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border"
+          :class="isLocalMode ? 'bg-white text-[#5B4478] border-purple-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+        >
+          <span class="w-2 h-2 rounded-full" :class="isLocalMode ? 'bg-purple-400' : 'bg-emerald-500'"></span>
+          <span x-text="isLocalMode ? 'Mode Simulasi Lokal' : 'Live Supabase'"></span>
+        </span>
+      </header>
+
+      <main class="flex-1 flex items-center justify-center px-5 py-8">
+        <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+
+          <!-- Kolom Kiri: Visual Hero + Preview Roda -->
+          <div class="lg:col-span-6 text-center">
+            <h1 class="text-3xl sm:text-4xl font-extrabold text-[#5B4478] tracking-tight uppercase">
+              Undian Berhadiah
+            </h1>
+            <p class="text-sm sm:text-base text-[#6B7280] font-medium mt-2 max-w-md mx-auto leading-relaxed">
+              Buat ruang undian dalam hitungan detik. Satu orang mengatur daftar, satu orang memutar roda, dan semua penonton ikut menyaksikan secara langsung!
+            </p>
+
+            <!-- Preview Roda Dekoratif -->
+            <div class="relative w-[250px] h-[250px] sm:w-[300px] sm:h-[300px] mx-auto mt-7 flex items-center justify-center">
+              <div class="sunburst-bg sunburst-spin absolute -inset-10 rounded-full pointer-events-none"></div>
+              <div
+                class="relative w-full h-full rounded-full p-3 shadow-xl"
+                style="background: linear-gradient(135deg, #BAE6FD 0%, #E9D5FF 50%, #FBCFE8 100%);"
+              >
+                <div class="w-full h-full rounded-full overflow-hidden bg-white relative">
+                  <div
+                    class="w-full h-full rounded-full"
+                    style="background: conic-gradient(#FFFFFF 0deg 45deg, #E5E7EB 45deg 90deg, #FFFFFF 90deg 135deg, #E5E7EB 135deg 180deg, #FFFFFF 180deg 225deg, #E5E7EB 225deg 270deg, #FFFFFF 270deg 315deg, #E5E7EB 315deg 360deg); animation: slowRotate 28s linear infinite;"
+                  ></div>
+                  <!-- Center Hub -->
+                  <div class="absolute inset-0 flex items-center justify-center">
+                    <div class="w-10 h-10 rounded-full bg-[#F3F4F6] border-2 border-[#D1D5DB] shadow-inner"></div>
+                  </div>
+                </div>
+                <!-- Pin atas -->
+                <svg
+                  class="pointer-pin absolute -top-2 left-1/2 w-8 h-10"
+                  viewBox="0 0 36 44"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M18 42C18 42 33 25.4 33 15.5C33 7.49 26.28 1 18 1C9.72 1 3 7.49 3 15.5C3 25.4 18 42 18 42Z"
+                    fill="#242329"
+                  />
+                  <circle cx="18" cy="15.5" r="5.5" fill="#FBCFE8" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- 3 Langkah Singkat -->
+            <div class="mt-7 grid grid-cols-3 gap-2 max-w-sm mx-auto text-center">
+              <div class="bg-white/80 rounded-2xl p-2.5 border border-white shadow-xs">
+                <div class="text-xs font-extrabold text-[#5B4478]">1. Host</div>
+                <div class="text-[11px] text-[#6B7280] mt-0.5">Atur nama</div>
+              </div>
+              <div class="bg-white/80 rounded-2xl p-2.5 border border-white shadow-xs">
+                <div class="text-xs font-extrabold text-[#5B4478]">2. Pemutar</div>
+                <div class="text-[11px] text-[#6B7280] mt-0.5">Putar roda</div>
+              </div>
+              <div class="bg-white/80 rounded-2xl p-2.5 border border-white shadow-xs">
+                <div class="text-xs font-extrabold text-[#5B4478]">3. Penonton</div>
+                <div class="text-[11px] text-[#6B7280] mt-0.5">Nonton live</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kolom Kanan: Kartu Buat Room / Gabung -->
+          <div class="lg:col-span-6 space-y-4">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-gray-100">
+              <h2 class="text-lg font-extrabold text-[#5B4478] tracking-tight">Buat Ruang Undian Baru</h2>
+              <p class="text-xs text-[#6B7280] mt-1">Cukup bagikan 1 tautan room. Setelah peserta masuk, Anda tinggal pilih siapa yang menjadi pemutar roda.</p>
+
+              <form @submit.prevent="createRoom()" class="mt-5 space-y-4">
+                <div>
+                  <label for="new-room-title" class="block text-xs font-semibold text-[#242329] mb-1.5">
+                    Judul Undian
+                  </label>
+                  <input
+                    id="new-room-title"
+                    type="text"
+                    x-model="createForm.title"
+                    maxlength="60"
+                    placeholder="UNDIAN BERHADIAH"
+                    class="w-full rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-3 text-sm font-semibold text-[#242329] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] focus:border-[#5B4478] transition"
+                  />
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label for="new-room-entries" class="block text-xs font-semibold text-[#242329]">
+                      Daftar Nama Awal (1 baris = 1 nama)
+                    </label>
+                    <span class="text-[11px] font-medium text-[#6B7280]" x-text="parseEntries(createForm.entriesText).length + ' nama'"></span>
+                  </div>
+                  <textarea
+                    id="new-room-entries"
+                    rows="5"
+                    x-model="createForm.entriesText"
+                    placeholder="Tulis satu nama per baris..."
+                    class="soft-scroll w-full rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-3 text-sm text-[#242329] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] focus:border-[#5B4478] transition resize-none leading-relaxed"
+                  ></textarea>
+                </div>
+
+                <button
+                  type="submit"
+                  :disabled="isCreating"
+                  class="w-full h-14 bg-[#242329] hover:bg-black disabled:opacity-60 disabled:cursor-not-allowed text-white text-base font-semibold rounded-2xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2"
+                >
+                  <span x-show="!isCreating">Buat Room Sekarang</span>
+                  <span x-show="isCreating" class="inline-flex items-center gap-2">
+                    <span class="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                    Membuat room...
+                  </span>
+                </button>
+              </form>
+            </div>
+
+            <!-- Gabung ke Room dengan Kode -->
+            <div class="bg-white rounded-3xl p-5 shadow-sm border border-gray-100">
+              <form @submit.prevent="joinRoomByCode()" class="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="text"
+                  x-model="joinCode"
+                  maxlength="12"
+                  placeholder="Masukkan kode room (misal: A8F3K9)"
+                  class="flex-1 rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-3 text-sm font-medium uppercase tracking-wider placeholder:normal-case placeholder:tracking-normal placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] transition"
+                />
+                <button
+                  type="submit"
+                  class="px-5 py-3 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B4478] font-semibold text-sm rounded-2xl active:scale-95 transition whitespace-nowrap"
+                >
+                  Gabung Room
+                </button>
+              </form>
+            </div>
+
+            <!-- Info Mode Lokal -->
+            <p x-show="isLocalMode" class="text-[11px] text-[#6B7280] text-center leading-relaxed px-2">
+              Saat ini berjalan di <strong>Mode Simulasi Lokal</strong> (menggunakan <code class="bg-white px-1.5 py-0.5 rounded text-[#5B4478]">localStorage</code> + <code class="bg-white px-1.5 py-0.5 rounded text-[#5B4478]">BroadcastChannel</code>). Anda dapat menguji sinkronisasi langsung di beberapa tab browser tanpa perlu setup database.
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW: RUANG UNDIAN (HOST / SPINNER / VIEWER)                      -->
+    <!-- ================================================================ -->
+    <div x-show="view === 'room'" class="flex-1 flex flex-col pb-24 lg:pb-10">
+
+      <!-- TOP BAR MINIMALIS -->
+      <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-2 flex items-center justify-between gap-2">
+        <!-- Kiri: Home / Kembali + Kode Room -->
+        <div class="flex items-center gap-2 min-w-0">
+          <button
+            @click="goHome()"
+            title="Kembali ke Beranda"
+            aria-label="Kembali ke Beranda"
+            class="w-10 h-10 rounded-2xl bg-white hover:bg-gray-50 border border-gray-100 shadow-xs flex items-center justify-center text-[#5B4478] active:scale-95 transition shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          <div class="hidden sm:flex items-center gap-1.5 bg-white/80 border border-gray-100 rounded-full px-3 py-1.5 text-xs">
+            <span class="text-[#6B7280]">Kode:</span>
+            <span class="font-extrabold text-[#242329] tracking-wider" x-text="roomId"></span>
+          </div>
+        </div>
+
+        <!-- Kanan: Tombol Audio + Badge Status + Badge Peran -->
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Tombol Mute/Unmute -->
+          <button
+            @click="toggleSound()"
+            :title="soundEnabled ? 'Matikan efek suara' : 'Nyalakan efek suara'"
+            :aria-label="soundEnabled ? 'Matikan efek suara' : 'Nyalakan efek suara'"
+            class="w-10 h-10 rounded-2xl bg-white hover:bg-gray-50 border border-gray-100 shadow-xs flex items-center justify-center text-[#5B4478] active:scale-95 transition"
+          >
+            <svg x-show="soundEnabled" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
+            </svg>
+            <svg x-show="!soundEnabled" class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M23 9l-6 6M17 9l6 6" />
+            </svg>
+          </button>
+
+          <!-- Indikator Live / Lokal -->
+          <span
+            class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-full border"
+            :class="isLocalMode ? 'bg-white text-[#5B4478] border-purple-200' : (isConnected ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200')"
+          >
+            <span
+              class="w-1.5 h-1.5 rounded-full"
+              :class="isLocalMode ? 'bg-purple-400' : (isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500')"
+            ></span>
+            <span x-text="isLocalMode ? 'Lokal' : (isConnected ? 'Live' : 'Menghubungkan...')"></span>
+          </span>
+
+          <!-- Badge Peran -->
+          <span
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold shadow-xs border"
+            :class="{
+              'bg-[#EDE9FE] text-[#5B4478] border-purple-200': role === 'host',
+              'bg-[#242329] text-white border-[#242329]': role === 'spinner',
+              'bg-white text-[#6B7280] border-gray-200': role === 'viewer',
+            }"
+          >
+            <span x-text="roleBadgeLabel"></span>
+          </span>
+        </div>
+      </header>
+
+      <!-- Pemberitahuan Token Tidak Valid (jika ada) -->
+      <div x-show="roleNotice" class="w-full max-w-6xl mx-auto px-4 sm:px-6 mt-1">
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-3">
+          <span x-text="roleNotice"></span>
+          <button @click="roleNotice = ''" class="text-amber-700 font-bold hover:underline shrink-0">Tutup</button>
+        </div>
+      </div>
+
+      <!-- KONTEN UTAMA: 1 KOLOM (MOBILE) / 2 KOLOM SEIMBANG (DESKTOP) -->
+      <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-3 sm:pt-5">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-start">
+
+          <!-- ============================================================ -->
+          <!-- KOLOM KIRI (60% Desktop): Judul -> Roda -> Tombol Aksi       -->
+          <!-- ============================================================ -->
+          <section class="lg:col-span-7 flex flex-col items-center">
+
+            <!-- Hero Title Area -->
+            <div class="text-center max-w-lg mx-auto mb-5 sm:mb-7">
+              <h1
+                class="text-[28px] sm:text-[32px] leading-tight font-extrabold text-[#5B4478] tracking-tight break-words"
+                x-text="roomTitle || 'UNDIAN BERHADIAH'"
+              ></h1>
+              <p
+                class="text-sm sm:text-[15px] font-medium text-[#6B7280] mt-1.5"
+                x-text="subtitleText"
+              ></p>
+            </div>
+
+            <!-- Wheel Stage -->
+            <div class="relative w-full max-w-[340px] sm:max-w-[360px] lg:max-w-[420px] aspect-square flex items-center justify-center mx-auto select-none">
+              <!-- Efek sunburst lembut di belakang roda -->
+              <div class="sunburst-bg absolute -inset-8 sm:-inset-12 rounded-full pointer-events-none"></div>
+
+              <!-- Wrapper Canvas Roda -->
+              <div class="relative w-full h-full">
+                <canvas
+                  id="wheelCanvas"
+                  class="w-full h-full block"
+                  aria-label="Roda undian berputar"
+                ></canvas>
+
+                <!-- Jarum Penunjuk (Teardrop Pin) Posisi Jam 12 -->
+                <svg
+                  id="wheelPointer"
+                  class="pointer-pin absolute -top-2.5 sm:-top-3 left-1/2 w-9 h-11 sm:w-10 sm:h-12 pointer-events-none z-10"
+                  viewBox="0 0 36 44"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M18 42C18 42 33 25.4 33 15.5C33 7.49 26.28 1 18 1C9.72 1 3 7.49 3 15.5C3 25.4 18 42 18 42Z"
+                    fill="#242329"
+                  />
+                  <circle cx="18" cy="15.5" r="5.5" fill="#FBCFE8" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- Action Area (Bawah Roda) -->
+            <div class="w-full max-w-[380px] lg:max-w-[420px] mt-7 sm:mt-8">
+
+              <!-- AKSI: SPINNER (SI B) -->
+              <template x-if="role === 'spinner'">
+                <div class="space-y-2.5">
+                  <button
+                    @click="triggerSpin()"
+                    :disabled="isSpinning || entries.length < 2"
+                    class="w-full h-14 bg-[#242329] hover:bg-black disabled:bg-[#242329]/45 disabled:cursor-not-allowed text-white text-[17px] font-semibold rounded-2xl shadow-lg active:scale-95 transition flex items-center justify-center gap-2.5"
+                  >
+                    <svg x-show="!isSpinning && entries.length >= 2" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span x-show="isSpinning" class="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                    <span x-text="spinnerButtonText"></span>
+                  </button>
+                  <p x-show="entries.length < 2" class="text-xs text-center text-[#6B7280]">
+                    Menunggu Host menambahkan minimal 2 nama sebelum roda dapat diputar.
+                  </p>
+                </div>
+              </template>
+
+              <!-- AKSI: HOST (SI A) — Satu tombol salin link room, tidak punya tombol Spin -->
+              <template x-if="role === 'host'">
+                <div class="space-y-2.5">
+                  <button
+                    @click="copyRoomLink()"
+                    class="w-full h-14 px-5 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B4478] text-[15px] font-semibold rounded-2xl active:scale-95 transition flex items-center justify-center gap-2.5 shadow-xs"
+                  >
+                    <svg class="w-4.5 h-4.5 w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                    </svg>
+                    <span>Salin Link Room</span>
+                  </button>
+                  <p class="text-xs text-center text-[#6B7280]">
+                    <template x-if="activeSpinnerName">
+                      <span>Pemutar saat ini: <strong class="text-[#5B4478]" x-text="activeSpinnerName"></strong></span>
+                    </template>
+                    <template x-if="!activeSpinnerName">
+                      <span>Pilih salah satu peserta di panel kanan sebagai Pemutar.</span>
+                    </template>
+                  </p>
+                </div>
+              </template>
+
+              <!-- AKSI: VIEWER (PENONTON) — Tanpa tombol kontrol -->
+              <template x-if="role === 'viewer'">
+                <div class="w-full min-h-[56px] px-5 py-3 bg-white/90 border border-gray-100 rounded-2xl shadow-xs flex items-center justify-center gap-2.5 text-sm font-medium text-[#6B7280] text-center">
+                  <span
+                    class="w-2.5 h-2.5 rounded-full shrink-0"
+                    :class="isSpinning ? 'bg-[#F472B6] animate-ping' : (activeSpinnerName ? 'bg-[#BAE6FD] animate-pulse' : 'bg-gray-300')"
+                  ></span>
+                  <span x-text="viewerStatusText"></span>
+                </div>
+              </template>
+
+              <!-- Info pemenang terakhir (ringkas) -->
+              <div x-show="winner && !isSpinning" class="mt-3 text-center">
+                <span class="inline-flex items-center gap-1.5 text-xs text-[#6B7280] bg-white/70 px-3 py-1 rounded-full border border-white">
+                  Pemenang terakhir:
+                  <strong class="text-[#5B4478] font-bold" x-text="winner"></strong>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================ -->
+          <!-- KOLOM KANAN (40% Desktop): Panel Kontrol & Daftar Nama       -->
+          <!-- ============================================================ -->
+          <aside class="lg:col-span-5 space-y-4">
+
+            <!-- PANEL HOST: Edit Judul & Tautan Undangan -->
+            <template x-if="role === 'host'">
+              <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100 space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-sm font-extrabold text-[#5B4478]">Pengaturan Room</h2>
+                    <p class="text-[11px] text-[#6B7280]">Kode Room: <strong class="text-[#242329] tracking-wider" x-text="roomId"></strong></p>
+                  </div>
+                  <span
+                    class="text-[11px] font-semibold px-2.5 py-1 rounded-full"
+                    :class="saveStatus === 'Menyimpan...' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'"
+                    x-text="saveStatus"
+                  ></span>
+                </div>
+
+                <div>
+                  <label for="host-room-title" class="block text-xs font-semibold text-[#242329] mb-1.5">
+                    Judul Undian
+                  </label>
+                  <input
+                    id="host-room-title"
+                    type="text"
+                    x-model="roomTitle"
+                    @input="onTitleInput()"
+                    :disabled="isSpinning"
+                    maxlength="60"
+                    placeholder="UNDIAN BERHADIAH"
+                    class="w-full rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-2.5 text-sm font-semibold text-[#242329] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] focus:border-[#5B4478] disabled:opacity-60 transition"
+                  />
+                </div>
+
+                <div class="pt-1 border-t border-gray-100 flex items-center justify-between gap-2 text-xs">
+                  <span class="font-medium text-[#6B7280]">Link Gabung Room</span>
+                  <button
+                    @click="copyRoomLink()"
+                    class="font-bold text-[#5B4478] hover:underline"
+                  >
+                    Salin Link
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- PANEL HOST: Pilih Pemutar dari Peserta yang Sudah Bergabung -->
+            <template x-if="role === 'host'">
+              <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                  <div class="flex items-center gap-2">
+                    <h2 class="text-base font-extrabold text-[#5B4478]">Peserta di Room</h2>
+                    <span
+                      class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#EDE9FE] text-[#5B4478]"
+                      x-text="participants.length"
+                    ></span>
+                  </div>
+                  <button
+                    x-show="activeSpinnerId"
+                    @click="clearSpinner()"
+                    :disabled="isSpinning"
+                    class="text-xs font-semibold text-[#DC2626] hover:underline disabled:opacity-40"
+                  >
+                    Lepas pemutar
+                  </button>
+                </div>
+
+                <!-- Jika pemutar terpilih sedang offline -->
+                <div
+                  x-show="activeSpinnerId && !isActiveSpinnerOnline"
+                  class="mb-3 rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2"
+                >
+                  <span>
+                    <strong x-text="activeSpinnerName"></strong> sedang tidak aktif. Pilih peserta lain jika perlu.
+                  </span>
+                </div>
+
+                <!-- Kosong -->
+                <div x-show="participants.length === 0" class="py-5 px-3 text-center rounded-2xl bg-[#FAFAFC] border border-dashed border-gray-200">
+                  <p class="text-xs font-medium text-[#6B7280] leading-relaxed">
+                    Belum ada peserta yang masuk. Bagikan <strong>Link Room</strong> agar peserta bergabung, lalu pilih salah satu sebagai Pemutar.
+                  </p>
+                </div>
+
+                <!-- Daftar peserta online -->
+                <ul x-show="participants.length > 0" class="soft-scroll max-h-[240px] overflow-y-auto space-y-2 pr-0.5">
+                  <template x-for="person in participants" :key="person.client_id">
+                    <li
+                      class="flex items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 border transition"
+                      :class="person.client_id === activeSpinnerId ? 'bg-[#242329] text-white border-[#242329]' : 'bg-[#FAFAFC] text-[#242329] border-gray-100'"
+                    >
+                      <div class="flex items-center gap-2.5 min-w-0">
+                        <span
+                          class="w-2 h-2 rounded-full shrink-0"
+                          :class="person.client_id === activeSpinnerId ? 'bg-[#FBCFE8]' : 'bg-emerald-400'"
+                        ></span>
+                        <div class="min-w-0">
+                          <div class="text-sm font-semibold truncate" x-text="person.name"></div>
+                          <div
+                            class="text-[10px] font-medium"
+                            :class="person.client_id === activeSpinnerId ? 'text-gray-300' : 'text-[#6B7280]'"
+                            x-text="person.client_id === activeSpinnerId ? 'Pemutar aktif' : 'Penonton'"
+                          ></div>
+                        </div>
+                      </div>
+
+                      <template x-if="person.client_id === activeSpinnerId">
+                        <button
+                          @click="clearSpinner()"
+                          :disabled="isSpinning"
+                          class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition disabled:opacity-40 shrink-0"
+                        >
+                          Lepas
+                        </button>
+                      </template>
+
+                      <template x-if="person.client_id !== activeSpinnerId">
+                        <button
+                          @click="assignSpinner(person)"
+                          :disabled="isSpinning"
+                          class="px-3 py-1.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B4478] text-xs font-semibold transition active:scale-95 disabled:opacity-40 shrink-0"
+                        >
+                          Jadikan Pemutar
+                        </button>
+                      </template>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+
+            <!-- INFO PESERTA (Untuk Pemutar & Penonton) -->
+            <template x-if="role !== 'host'">
+              <div class="bg-white rounded-3xl px-5 py-4 shadow-sm border border-gray-100 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-medium text-[#6B7280]">Bergabung sebagai</div>
+                  <div class="text-sm font-bold text-[#242329] truncate" x-text="myName || 'Peserta'"></div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[11px] font-medium text-[#6B7280]">Pemutar aktif</div>
+                  <div class="text-xs font-extrabold text-[#5B4478]" x-text="activeSpinnerName || 'Belum dipilih'"></div>
+                </div>
+              </div>
+            </template>
+
+            <!-- KARTU DAFTAR NAMA -->
+            <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-gray-100">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-extrabold text-[#5B4478]">Daftar Nama</h2>
+                  <span
+                    class="px-2.5 py-0.5 rounded-full text-xs font-bold"
+                    :class="entries.length >= 2 ? 'bg-[#EDE9FE] text-[#5B4478]' : 'bg-[#FEE2E2] text-[#DC2626]'"
+                    x-text="entries.length"
+                  ></span>
+                </div>
+
+                <!-- Tombol bantu kecil khusus Host -->
+                <template x-if="role === 'host'">
+                  <div class="flex items-center gap-3">
+                    <button
+                      @click="shuffleEntries()"
+                      :disabled="isSpinning || entries.length < 2"
+                      class="text-xs font-semibold text-[#5B4478] hover:underline disabled:opacity-40 disabled:no-underline"
+                    >
+                      Acak urutan
+                    </button>
+                  </div>
+                </template>
+              </div>
+
+              <!-- EDITOR HOST: TEXTAREA -->
+              <template x-if="role === 'host'">
+                <div>
+                  <textarea
+                    rows="8"
+                    x-model="entriesText"
+                    @input="onEntriesInput()"
+                    :disabled="isSpinning"
+                    placeholder="Tulis satu nama per baris...&#10;Contoh:&#10;Budi&#10;Siti&#10;Andi"
+                    class="soft-scroll w-full rounded-2xl border border-gray-200 bg-[#FAFAFC] px-4 py-3 text-sm text-[#242329] placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#C4B5FD] focus:border-[#5B4478] disabled:opacity-60 disabled:cursor-not-allowed transition resize-y leading-relaxed min-h-[180px]"
+                  ></textarea>
+                  <div class="flex items-center justify-between mt-2 text-[11px] text-[#6B7280]">
+                    <span>1 baris = 1 pilihan. Baris kosong diabaikan otomatis.</span>
+                    <span x-show="entries.length < 2" class="text-[#DC2626] font-semibold">Minimal 2 nama</span>
+                  </div>
+                </div>
+              </template>
+
+              <!-- READ-ONLY LIST: SPINNER & VIEWER -->
+              <template x-if="role !== 'host'">
+                <div>
+                  <div x-show="entries.length === 0" class="py-8 text-center text-sm text-[#6B7280]">
+                    Belum ada nama di daftar ini.
+                  </div>
+                  <ul
+                    x-show="entries.length > 0"
+                    class="soft-scroll max-h-[300px] lg:max-h-[380px] overflow-y-auto divide-y divide-gray-100 pr-1"
+                  >
+                    <template x-for="(entry, idx) in entries" :key="idx + '-' + entry">
+                      <li class="py-2.5 px-2 flex items-center gap-3 text-sm">
+                        <span
+                          class="w-2.5 h-2.5 rounded-full shrink-0"
+                          :style="'background-color: ' + getAccentColor(idx)"
+                        ></span>
+                        <span class="text-xs font-semibold text-gray-400 w-6 text-right shrink-0" x-text="(idx + 1) + '.'"></span>
+                        <span class="font-medium text-[#242329] truncate" x-text="entry"></span>
+                      </li>
+                    </template>
+                  </ul>
+                  <p class="mt-3 pt-3 border-t border-gray-100 text-[11px] text-[#6B7280]">
+                    Daftar nama hanya dapat diubah oleh Host (Si A) dan tersinkron otomatis secara real-time.
+                  </p>
+                </div>
+              </template>
+            </div>
+
+            <!-- Info singkat kode room di mobile -->
+            <div class="sm:hidden text-center text-xs text-[#6B7280]">
+              Kode Room: <strong class="text-[#242329] tracking-wider" x-text="roomId"></strong>
+              &bull;
+              <span x-text="isLocalMode ? 'Mode Simulasi Lokal' : (isConnected ? 'Live' : 'Menghubungkan...')"></span>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- BANTUAN UJI MULTI-TAB KHUSUS MODE SIMULASI LOKAL                  -->
+    <!-- ================================================================ -->
+    <div
+      x-show="view === 'room' && isLocalMode"
+      class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[95vw]"
+    >
+      <div class="bg-white/95 backdrop-blur-md border border-purple-200/80 shadow-lg rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5">
+        <span class="hidden sm:inline text-[11px] font-bold text-[#5B4478] px-1.5">Simulasi Lokal:</span>
+        <button
+          @click="openJoinLinkInNewTab()"
+          title="Buka link room di tab baru sebagai peserta"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B4478] transition active:scale-95 flex items-center gap-1.5 whitespace-nowrap"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Tab Peserta Baru</span>
+        </button>
+        <button
+          x-show="role !== 'host'"
+          @click="goToHostTab()"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B7280] hover:bg-gray-100 transition whitespace-nowrap"
+        >
+          Buka Host
+        </button>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL PEMENANG                                                    -->
+    <!-- ================================================================ -->
+    <div
+      x-show="showWinnerModal"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0"
+      x-transition:enter-end="opacity-100"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100"
+      x-transition:leave-end="opacity-0"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#242329]/45 backdrop-blur-sm"
+      @click.self="closeWinnerModal()"
+      @keydown.escape.window="closeWinnerModal()"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="winner-modal-title"
+    >
+      <div
+        class="animate-pop-in w-full max-w-sm rounded-[28px] p-[3px] shadow-2xl"
+        style="background: linear-gradient(135deg, #BAE6FD 0%, #DDD6FE 50%, #FBCFE8 100%);"
+      >
+        <div class="bg-white rounded-[25px] p-7 text-center">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDE9FE] text-[#5B4478] text-xs font-extrabold tracking-wider uppercase mb-3">
+            Selamat!
+          </div>
+
+          <p class="text-xs font-medium text-[#6B7280]">Pemenang putaran ini adalah</p>
+          <h3
+            id="winner-modal-title"
+            class="mt-2 text-[30px] sm:text-[32px] leading-tight font-extrabold text-[#242329] break-words"
+            x-text="winner"
+          ></h3>
+
+          <div class="mt-6 space-y-2.5">
+            <!-- Tombol khusus Host: Hapus Pemenang -->
+            <template x-if="role === 'host'">
+              <button
+                @click="removeWinnerFromList()"
+                class="w-full h-12 bg-[#FEE2E2] hover:bg-red-200/80 text-[#DC2626] font-semibold text-sm rounded-2xl active:scale-95 transition flex items-center justify-center gap-2"
+              >
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+                <span>Hapus Pemenang dari Daftar</span>
+              </button>
+            </template>
+
+            <button
+              @click="closeWinnerModal()"
+              class="w-full h-12 bg-[#242329] hover:bg-black text-white font-semibold text-sm rounded-2xl active:scale-95 transition"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- LOGIKA APLIKASI (JavaScript Vanilla + Alpine.js)                    -->
+  <!-- ================================================================== -->
+  <script src="app.js"></script>
+</body>
+</html>
