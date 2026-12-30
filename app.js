@@ -49,8 +49,8 @@ const CONFETTI_COLORS = [
 // Catatan: Mengaktifkan aturan ini menimpa pengacakan murni pada putaran yang ditentukan.
 // Kosongkan array `spins`, `excludeSpins`, atau `names` untuk kembali ke mode acak penuh.
 const PRIORITY_WINNERS = {
-  spins: [1, 3],
-  excludeSpins: [2],
+  spins: [2, 3],
+  excludeSpins: [1, 4],
   names: [
     "devi",
     "Devi",
