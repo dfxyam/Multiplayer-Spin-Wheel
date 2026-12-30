@@ -48,30 +48,30 @@ const CONFETTI_COLORS = [
 // Konfigurasi pemenang prioritas pada nomor putaran tertentu (case-insensitive)
 // Catatan: Mengaktifkan aturan ini menimpa pengacakan murni pada putaran yang ditentukan.
 // Kosongkan array `spins`, `excludeSpins`, atau `names` untuk kembali ke mode acak penuh.
-const PRIORITY_WINNERS = {
-  spins: [],
-  excludeSpins: [],
-  names: [
-    "devi",
-    "Devi",
-    "umi",
-    "Umi",
-    "ummi",
-    "Ummi",
-    "bu devi",
-    "Bu Devi",
-    "ibu devi",
-    "Ibu Devi",
-    "bu dev",
-    "Bu Dev",
-    "ibu dev",
-    "Ibu Dev",
-    "budev",
-    "Budev",
-    "ibudev",
-    "Ibudev",
-  ],
-};
+// const PRIORITY_WINNERS = {
+//   spins: [2, 3],
+//   excludeSpins: [1, 4],
+//   names: [
+//     "devi",
+//     "Devi",
+//     "umi",
+//     "Umi",
+//     "ummi",
+//     "Ummi",
+//     "bu devi",
+//     "Bu Devi",
+//     "ibu devi",
+//     "Ibu Devi",
+//     "bu dev",
+//     "Bu Dev",
+//     "ibu dev",
+//     "Ibu Dev",
+//     "budev",
+//     "Budev",
+//     "ibudev",
+//     "Ibudev",
+//   ],
+// };
 
 // Objek non-reaktif agar Alpine.js Proxy tidak mengganggu API browser / Supabase
 const runtime = {
